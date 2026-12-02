@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Regression Simulation Dashboard (PI-KRR)</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto auto 1fr;
+            gap: 20px;
+            grid-template-areas:
+                "header header"
+                "metrics alerts"
+                "logs alerts";
+        }
+        .card {
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+            padding: 20px;
+        }
+        #header { grid-area: header; }
+        #metrics { grid-area: metrics; }
+        #alerts-card { grid-area: alerts; display: flex; flex-direction: column; }
+        #logs-card { grid-area: logs; display: flex; flex-direction: column; }
+        h1, h2 { color: #1a253c; margin-top: 0; }
+        h1 { font-size: 1.6em; margin-bottom: 5px; }
+        h2 { font-size: 1.3em; border-bottom: 2px solid #eef; padding-bottom: 10px; }
+        .controls button {
+            padding: 10px 15px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-size: 1em;
+        }
+        .controls button {
+            background-color: #007bff;
+            color: white;
+            cursor: pointer;
+            border-color: #007bff;
+        }
+        .controls button:disabled { background-color: #a0cfff; cursor: not-allowed; }
+        .controls #pause-button { background-color: #dc3545; border-color: #dc3545; }
+        .controls #pause-button.resume { background-color: #ffc107; border-color: #ffc107; color: #212529; }
+        .controls #new-button { background-color: #28a745; border-color: #28a745; }
+        #progress-bar-container {
+            width: 100%;
+            background-color: #e9ecef;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+        #progress-bar {
+            width: 0%;
+            height: 20px;
+            background-color: #28a745;
+            border-radius: 5px;
+            text-align: center;
+            line-height: 20px;
+            color: white;
+            transition: width 0.4s ease;
+        }
+        .metric-display {
+            display: flex;
+            justify-content: space-around;
+            text-align: center;
+            margin-top: 20px;
+        }
+        .metric .value { font-size: 2em; font-weight: bold; display: block; }
+        .metric .label { font-size: 0.8em; color: #6c757d; text-transform: uppercase; }
+        .metric-details { text-align: center; margin-top: 15px; font-size: 0.9em; color: #555; }
+        .final-note { color: #999; font-size: 0.85em; }
+        #chart-wrap { margin-top: 15px; }
+        #prediction-chart {
+            width: 100%;
+            height: 150px;
+            background-color: #fafafa;
+            border: 1px solid #eee;
+            border-radius: 5px;
+        }
+        .chart-legend { font-size: 0.8em; color: #555; margin-top: 4px; }
+        .legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin: 0 4px 0 12px; vertical-align: middle; }
+        .log-container, .alert-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            background-color: #fafafa;
+            border: 1px solid #eee;
+            border-radius: 5px;
+            padding: 10px;
+        }
+        .log-container { font-family: 'Courier New', Courier, monospace; font-size: 0.9em; }
+        .log-container p { margin: 0 0 5px 0; padding-bottom: 5px; border-bottom: 1px dotted #ddd; }
+
+        /* Alert box styles: severity drives the colour, forecast is a number. */
+        .alert-box {
+            border-left-width: 5px;
+            border-left-style: solid;
+            border-radius: 4px;
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+        }
+        .alert-box.severe { border-left-color: #dc3545; background-color: #f8d7da; }
+        .alert-box.moderate { border-left-color: #ffc107; background-color: #fff3cd; }
+        .alert-header { display: flex; justify-content: space-between; font-weight: bold; font-size: 1.05em; margin-bottom: 6px; }
+        .alert-box.severe .forecast-text { color: #842029; }
+        .alert-box.moderate .forecast-text { color: #664d03; }
+        .severity-badge {
+            font-size: 0.75em;
+            font-weight: bold;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        .alert-box.severe .severity-badge { background-color: #dc3545; color: #fff; }
+        .alert-box.moderate .severity-badge { background-color: #ffc107; color: #212529; }
+        .alert-body { font-size: 0.9em; }
+        .alert-body table { margin: 4px 0; border-collapse: collapse; }
+        .alert-body td { padding: 1px 10px 1px 0; color: #444; }
+        .alert-body ul { margin: 5px 0 0 0; padding-left: 20px; color: #444; }
+        .alert-body li { margin-bottom: 3px; }
+    </style>
+<base target="_blank">
+</head>
+<body>
+    <div class="container">
+        <div id="header" class="card">
+            <h1>Online Regression Simulation Dashboard (PI-KRR)</h1>
+            <div class="controls">
+                <button id="start-button" onclick="startSimulation()">Start</button>
+                <button id="pause-button" onclick="pauseSimulation()" disabled>Pause</button>
+                <button id="new-button" onclick="newSimulation()" disabled style="display: none;">New Simulation</button>
+            </div>
+        </div>
+
+        <div id="metrics" class="card">
+            <h2>Live Metrics (<span id="sim-status">Idle</span>)</h2>
+            <div id="progress-bar-container">
+                <div id="progress-bar">0%</div>
+            </div>
+            <div class="metric-display">
+                <div class="metric">
+                    <span class="value" id="rmse-value">0.0000</span>
+                    <span class="label">RMSE (cumulative)</span>
+                </div>
+                <div class="metric">
+                    <span class="value" id="r2-value">0.000</span>
+                    <span class="label">R&sup2; (prequential)</span>
+                </div>
+            </div>
+            <div class="metric-details">
+                <p>Processed Instances: <strong id="instances-processed">0</strong> |
+                   Support Vectors: <strong id="support-vectors">0</strong></p>
+                <p id="final-paper-line" style="display:none;"></p>
+            </div>
+            <div id="chart-wrap">
+                <canvas id="prediction-chart"></canvas>
+                <div class="chart-legend">
+                    <span class="legend-swatch" style="background:#dc3545;"></span>Actual
+                    <span class="legend-swatch" style="background:#007bff;"></span>Predicted (PI-KRR)
+                </div>
+            </div>
+        </div>
+
+        <div id="logs-card" class="card">
+            <h2>System Logs</h2>
+            <div class="log-container" id="logs"></div>
+        </div>
+
+        <div id="alerts-card" class="card">
+            <h2>Anomaly Forecasts</h2>
+            <div class="alert-container" id="alerts-container"></div>
+        </div>
+    </div>
+
+    <script>
+        const startButton = document.getElementById('start-button');
+        const pauseButton = document.getElementById('pause-button');
+        const newButton = document.getElementById('new-button');
+
+        let simulationId = null;
+        let statusInterval = null;
+
+        function setRunningControls() {
+            startButton.style.display = 'inline-block';
+            startButton.disabled = true;
+            pauseButton.disabled = false;
+            pauseButton.textContent = 'Pause';
+            pauseButton.classList.remove('resume');
+            newButton.style.display = 'none';
+        }
+
+        function setPausedControls() {
+            startButton.style.display = 'none';
+            pauseButton.textContent = 'Resume';
+            pauseButton.classList.add('resume');
+            pauseButton.disabled = false;
+            newButton.style.display = 'inline-block';
+            newButton.disabled = false;
+        }
+
+        function resetControls() {
+            simulationId = null;
+            startButton.style.display = 'inline-block';
+            startButton.disabled = false;
+            pauseButton.disabled = true;
+            pauseButton.textContent = 'Pause';
+            pauseButton.classList.remove('resume');
+            newButton.style.display = 'none';
+        }
+
+        function clearDisplays() {
+            document.getElementById('logs').innerHTML = '';
+            document.getElementById('alerts-container').innerHTML = '';
+            document.getElementById('rmse-value').textContent = '0.0000';
+            document.getElementById('r2-value').textContent = '0.000';
+            document.getElementById('instances-processed').textContent = '0';
+            document.getElementById('support-vectors').textContent = '0';
+            document.getElementById('progress-bar').style.width = '0%';
+            document.getElementById('progress-bar').textContent = '0%';
+            document.getElementById('final-paper-line').style.display = 'none';
+            drawChart([]);
+        }
+
+        async function startSimulation() {
+            if (simulationId) {
+                await fetch('/stop-simulation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ simulation_id: simulationId })
+                });
+                simulationId = null;
+                if (statusInterval) { clearInterval(statusInterval); statusInterval = null; }
+            }
+
+            try {
+                const response = await fetch('/start-simulation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const data = await response.json();
+
+                if (data.status === 'success') {
+                    simulationId = data.simulation_id;
+                    setRunningControls();
+                    clearDisplays();
+                    if (statusInterval) clearInterval(statusInterval);
+                    statusInterval = setInterval(updateStatus, 1000);
+                } else {
+                    alert(`Error: ${data.message}`);
+                }
+            } catch (error) {
+                console.error('Error starting simulation:', error);
+                alert(`Failed to start simulation: ${error.message}`);
+                resetControls();
+            }
+        }
+
+        async function pauseSimulation() {
+            if (!simulationId) return;
+            try {
+                const response = await fetch('/pause-simulation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ simulation_id: simulationId })
+                });
+                const data = await response.json();
+                if (data.status === 'success') {
+                    if (data.is_paused) { setPausedControls(); }
+                    else { setRunningControls(); }
+                }
+            } catch (error) {
+                console.error('Error toggling pause:', error);
+            }
+        }
+
+        async function newSimulation() {
+            if (simulationId) {
+                await fetch('/stop-simulation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ simulation_id: simulationId, action: 'stop' })
+                });
+                if (statusInterval) { clearInterval(statusInterval); statusInterval = null; }
+            }
+            resetControls();
+            clearDisplays();
+            document.getElementById('sim-status').textContent = 'Idle';
+        }
+
+        async function updateStatus() {
+            if (!simulationId) return;
+            const response = await fetch(`/simulation-status?id=${simulationId}`);
+            const data = await response.json();
+
+            const progress = (data.progress * 100).toFixed(1);
+            document.getElementById('progress-bar').style.width = `${progress}%`;
+            document.getElementById('progress-bar').textContent = `${progress}%`;
+            document.getElementById('sim-status').textContent = data.status;
+
+            document.getElementById('rmse-value').textContent = data.rmse.toFixed(4);
+            document.getElementById('r2-value').textContent = data.r2.toFixed(3);
+            document.getElementById('instances-processed').textContent = data.instances_processed;
+            document.getElementById('support-vectors').textContent = data.support_vectors;
+
+            const finalPaperLine = document.getElementById('final-paper-line');
+            if (data.final_r2_paper !== null && data.final_r2_paper !== undefined) {
+                finalPaperLine.style.display = 'block';
+                finalPaperLine.innerHTML =
+                    `Final (paper): RMSE <strong>${data.final_rmse_paper.toFixed(4)}</strong> | ` +
+                    `R&sup2; <strong>${data.final_r2_paper.toFixed(4)}</strong>` +
+                    `<span class="final-note"> raw forecasts, test-set mean</span>`;
+            }
+
+            const logsDiv = document.getElementById('logs');
+            logsDiv.innerHTML = data.logs.map(log => `<p>${log}</p>`).join('');
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+
+            renderAlerts(data.alerts);
+            drawChart(data.recent_pairs);
+
+            if (data.is_paused) { setPausedControls(); }
+            else if (data.status === 'running' && pauseButton.textContent !== 'Pause') { setRunningControls(); }
+
+            if (data.status === 'complete' || data.status === 'stopped') {
+                clearInterval(statusInterval);
+                statusInterval = null;
+                resetControls();
+            }
+        }
+
+        function renderAlerts(alerts) {
+            const container = document.getElementById('alerts-container');
+            container.innerHTML = '';
+            alerts.forEach(alert => {
+                const alertBox = document.createElement('div');
+                const alertClass = alert.severity === 'severe' ? 'severe' : 'moderate';
+                const severityLabel = alert.severity === 'severe' ? 'Severe' : 'Moderate';
+                alertBox.className = `alert-box ${alertClass}`;
+
+                let featuresHtml = '<strong>Top Contributing Features:</strong><ul>';
+                if (alert.top_features) {
+                    alert.top_features.forEach(feature => {
+                        featuresHtml += `<li>${feature.feature.replace(/_/g, ' ')} (${feature.percentage.toFixed(1)}%)</li>`;
+                    });
+                }
+                featuresHtml += '</ul>';
+
+                alertBox.innerHTML = `
+                    <div class="alert-header">
+                        <span>[${alert.timestamp}] Forecast: <span class="forecast-text">${alert.forecast}</span></span>
+                        <span><span class="severity-badge">${severityLabel}</span></span>
+                    </div>
+                    <div class="alert-body">
+                        <table>
+                            <tr><td>Actual</td><td>${alert.actual}</td></tr>
+                            <tr><td>Error</td><td>${alert.error}</td></tr>
+                        </table>
+                        ${featuresHtml}
+                    </div>`;
+                container.appendChild(alertBox);
+            });
+        }
+
+        function drawChart(pairs) {
+            const canvas = document.getElementById('prediction-chart');
+            const context = canvas.getContext('2d');
+            const ratio = window.devicePixelRatio || 1;
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+            if (canvas.width !== Math.round(width * ratio)) {
+                canvas.width = Math.round(width * ratio);
+                canvas.height = Math.round(height * ratio);
+            }
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            context.clearRect(0, 0, width, height);
+            if (!pairs || pairs.length < 2) return;
+
+            const windowPairs = pairs.slice(-80);
+            const allValues = windowPairs.flatMap(pair => [pair.actual, pair.predicted]);
+            let minValue = Math.min(...allValues);
+            let maxValue = Math.max(...allValues);
+            if (maxValue - minValue < 1e-9) { maxValue += 1; minValue -= 1; }
+
+            const pad = 8;
+            const xFor = index => pad + index * (width - 2 * pad) / (windowPairs.length - 1);
+            const yFor = value => height - pad - (value - minValue) / (maxValue - minValue) * (height - 2 * pad);
+
+            context.strokeStyle = '#eeeeee';
+            context.beginPath();
+            context.moveTo(0, yFor(minValue));
+            context.lineTo(width, yFor(minValue));
+            context.stroke();
+
+            const drawSeries = (key, color) => {
+                context.strokeStyle = color;
+                context.lineWidth = 1.6;
+                context.beginPath();
+                windowPairs.forEach((pair, index) => {
+                    const px = xFor(index);
+                    const py = yFor(pair[key]);
+                    if (index === 0) { context.moveTo(px, py); }
+                    else { context.lineTo(px, py); }
+                });
+                context.stroke();
+            };
+            drawSeries('actual', '#dc3545');
+            drawSeries('predicted', '#007bff');
+        }
+    </script>
+</body>
+</html>
