@@ -47,7 +47,7 @@ extreme-xp/
 │   │   ├── main.py           Real-world entry point
 │   │   ├── run_kernels.py    KRR/IKRR (and coinciding PI rows) benchmarks
 │   │   └── data/             Real-world datasets (Household download; see Data)
-│   └── dash/                 Flask regression dashboard (local; commit it!)
+│   └── dash/                 Flask regression dashboard 
 │       ├── app.py            Paper-exact expR1 simulation engine
 │       ├── generate_demo_video.py
 |       └── templates/index.html
@@ -61,8 +61,7 @@ extreme-xp/
 
 - **Classification:** download the parquet files from
   [this Google Drive link](https://drive.google.com/file/d/1jixn6DH4HKCH4Yw_2wT5h-S-teBvJET-/view?usp=sharing)
-  and place them in `online-classification/data/` (the directory is not
-  tracked by git; create it locally).
+  and place them in `online-classification/data/` 
 - **Regression (real-world suite in `exp/`):**
   - NSL-KDD CSVs are included in `online-regression/data/` — copy them into
     `online-regression/exp/data/` to run `exp/main.py` (the dashboard reads
