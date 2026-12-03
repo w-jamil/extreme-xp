@@ -50,8 +50,9 @@ extreme-xp/
 │   └── dash/                 Flask regression dashboard (local; commit it!)
 │       ├── app.py            Paper-exact expR1 simulation engine
 │       ├── generate_demo_video.py
-│       ├── requirements.txt
-│       └── templates/index.html
+|       └── templates/index.html
+│    
+│       
 │
 └── caml-initial-study/       Phase 1 "Initial Study" experiments (Deliverable 3.2)
 ```
@@ -155,7 +156,6 @@ paper table (verified: QKRR RMSE 0.4420771289, R^2 0.8134990623).
 
 ```bash
 cd online-regression/dash
-pip install -r requirements.txt
 python app.py
 ```
 
