@@ -67,21 +67,23 @@ def load_household_power(max_samples=None, pca_components=None):
 
 
 def _download_nslkdd():
+
     urls = [
-        "https://raw.githubusercontent.com/defcom17/NSL_KDD/master/KDDTrain%2B.txt",
-        "https://raw.githubusercontent.com/jmnwong/NSL-KDD-Dataset/master/KDDTrain%2B.txt",
+        "https://raw.githubusercontent.com/defcom17/NSL_KDD/master/KDDTest%2B.txt",
+        "https://raw.githubusercontent.com/jmnwong/NSL-KDD-Dataset/master/KDDTest%2B.txt",
     ]
-    csv_path = DATA_DIR / "nslkdd_train.csv"
+    csv_path = DATA_DIR / "nslkdd_test.csv"
     if csv_path.exists():
         return csv_path
-    print("Downloading NSL-KDD...")
+    print("Downloading NSL-KDD test...")
     for url in urls:
         try:
             urllib.request.urlretrieve(url, csv_path)
             return csv_path
         except Exception:
             continue
-    raise RuntimeError("NSL-KDD download failed")
+    raise RuntimeError("NSL-KDD test download failed")
+
 
 
 def load_nslkdd(max_samples=None, pca_components=None):

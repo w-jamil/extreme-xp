@@ -81,7 +81,7 @@ See the empirical section of the paper for the manuscript-ready interpretation a
 
 ## Real-world regression benchmarks
 
-The suite in `exp/` reproduces the paper's real-world table: five regression data with no governing equation — Household Power, NSL-KDD, Gaze, NO₂, and Istanbul Stock Exchange (ISE). Because no equation is available, the physics constraints are switched off and the quantum-kernel configuration reduces to PI-KRR (quant., ridge, sim.). It is compared with with six neural baselines: a PINN-style MLP (run without physics), MLP, DeepMLP, ResMLP, CNN1D, and LSTM.
+The suite in `exp/` reproduces the paper's real-world table: five regression data with no governing equation — Household Power, NSL-KDD, Gaze, NO₂, and Istanbul Stock Exchange (ISE). Because no equation is available, the physics constraints are switched off and the quantum-kernel configuration reduces to PI-KRR (quant., ridge, sim.). It is compared with six neural baselines: a PINN-style MLP (run without physics), MLP, DeepMLP, ResMLP, CNN1D, and LSTM.
 
 ### Data setup
 
@@ -89,7 +89,8 @@ The loaders read from `exp/data/` (created on first run if missing):
 
 - **Gaze, NO₂, ISE:** no automatic download. Copy the tracked files from `../data/` into `exp/data/`: `gaze_train.inputs`, `gaze_train.targets`, `gaze_valid.inputs`, `gaze_valid.targets`, `NO2.dat`, and `ISE.rda`. Reading `ISE.rda` additionally requires `pip install pyreadr`.
 - **Household Power:** downloaded automatically from the [UCI ML Repository](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption) on first use (~127 MB). To run offline, place `household_power_consumption.txt` in `exp/data/` yourself.
-- **NSL-KDD:** downloaded automatically on first use. To run offline, place `nslkdd_train.csv` and `nslkdd_test.csv` in `exp/data/`.
+- **NSL-KDD:** downloaded automatically on first use. To run offline, place
+  `nslkdd_test.csv` in `exp/data/`.
 
 ### Running
 
@@ -197,7 +198,10 @@ The archived CSVs, the `QIKRR_RESULTS_DIR`/`QIKRR_FIGURE_DIR` environment variab
 - `IKRR (K, no phys)` → IKRR (K, rew., direct)
 - `KRR (K, no phys)` → KRR (K, ridge, direct)
 
-The real-world CSVs in `exp/results/` use their own legacy labels: `QKRR` is PI-KRR (quant., ridge, sim.), and `KRR`, `IKRR`, `PI-KRR`, `PI-IKRR` are the paper's KRR (RBF, ridge, direct), IKRR (RBF, rew., direct), PI-KRR (RBF, ridge, direct), and PI-KRR (RBF, rew., direct) rows.
+The real-world CSVs in `exp/results/` use their own legacy labels: `QKRR`
+is PI-KRR (quant., ridge, sim.), and `KRR`, `IKRR`, `PI-KRR`, `PI-IKRR`
+are the paper's KRR (RBF, ridge, direct), IKRR (RBF, rew., direct),
+PI-KRR (RBF, ridge, direct), and PI-IKRR (RBF, rew., direct) rows.
 
 ## Simulation and reporting limitations
 
