@@ -55,7 +55,7 @@ Physics-informed triples — (rew., sim.), (rew., direct), and (ridge, direct) o
 - **EXP 4 — Estimation and batching models.** Synthetic direct-Hadamard-sampling error scaling (\(S^{-1/2}\)) versus QAE scaling (\(S^{-1}\)), and causal batching refit/inversion counts. This is a scaling simulation, not a circuit-level QAE implementation.
 - **EXP 5 — non-quantum time and modelled quantum cost.** Measures non-quantum Kansa-system assembly/solve time and evaluates HHL/QLSA gate models at measured condition numbers. CPU seconds and gate counts are plotted separately and are never converted into a hardware speedup claim.
 - **EXP 6 — Exact commuting ZZ spectrum.** Evaluates the closed-form ZZ fidelity kernel and verifies its finite-support spectrum and bounded effective dimension.
-- **EXP-R1/R2 — Real-world regression benchmarks (in `exp/`).** Five data with no governing equation — Household Power, NSL-KDD, Gaze, NO₂, and Istanbul Stock Exchange (ISE) — comparing the quantum-kernel configuration PI-KRR (quant., ridge, sim.) with the kernel-ridge family and six neural baselines. These require external data and their own entry points; see *Real-world regression benchmarks* below.
+- **EXP-R1/R2/R3 — Real-world regression benchmarks (in `exp/`).** Five data with no governing equation — Household Power, NSL-KDD, Gaze, NO₂, and Istanbul Stock Exchange (ISE) — comparing the quantum-kernel configuration in its ridge form **KRR (quantum kernel)** (PI-KRR (quant., ridge, sim.)) and its two-solve reweighted form **IKRR (quantum kernel)** with the kernel-ridge family and six neural baselines. These require external data and have their own entry points; see *Real-world regression benchmarks* below.
 
 ## Verified five-seed factorial outcome
 
@@ -81,7 +81,7 @@ See the empirical section of the paper for the manuscript-ready interpretation a
 
 ## Real-world regression benchmarks
 
-The suite in `exp/` reproduces the paper's real-world table: five regression data with no governing equation — Household Power, NSL-KDD, Gaze, NO₂, and Istanbul Stock Exchange (ISE). Because no equation is available, the physics constraints are switched off and the quantum-kernel configuration reduces to PI-KRR (quant., ridge, sim.). It is compared with six neural baselines: a PINN-style MLP (run without physics), MLP, DeepMLP, ResMLP, CNN1D, and LSTM.
+The suite in `exp/` reproduces the paper's real-world table: five regression data with no governing equation — Household Power, NSL-KDD, Gaze, NO₂, and Istanbul Stock Exchange (ISE). Because no equation is available, the physics constraints are switched off (physics weight 0), so the quantum-kernel configuration reduces to the ridge form **KRR (quantum kernel)** (the paper's PI-KRR (quant., ridge, sim.)) and its two-solve reweighted counterpart **IKRR (quantum kernel)**. In the paper's table the classical rows appear once with combined labels (PI-KRR/KRR and PI-IKRR/IKRR), since the physics-informed and data-only configurations coincide without collocation. Both quantum rows are compared with six neural baselines — a PINN-style MLP (run without physics), MLP, DeepMLP, ResMLP, CNN1D, and LSTM — and with the classical KRR/IKRR family on identical splits.
 
 ### Data setup
 
@@ -89,21 +89,23 @@ The loaders read from `exp/data/` (created on first run if missing):
 
 - **Gaze, NO₂, ISE:** no automatic download. Copy the tracked files from `../data/` into `exp/data/`: `gaze_train.inputs`, `gaze_train.targets`, `gaze_valid.inputs`, `gaze_valid.targets`, `NO2.dat`, and `ISE.rda`. Reading `ISE.rda` additionally requires `pip install pyreadr`.
 - **Household Power:** downloaded automatically from the [UCI ML Repository](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption) on first use (~127 MB). To run offline, place `household_power_consumption.txt` in `exp/data/` yourself.
-- **NSL-KDD:** downloaded automatically on first use. To run offline, place
-  `nslkdd_test.csv` in `exp/data/`.
+- **NSL-KDD:** downloaded automatically on first use. To run offline, place `nslkdd_test.csv` in `exp/data/`.
 
 ### Running
 
 ```bash
 cd exp
-python main.py                    # EXP-R1 on all five datasets: quantum-kernel configuration + neural baselines
-python main.py --dataset gaze     # a single dataset
-python run_kernels.py             # EXP-R2: KRR/IKRR (and the coinciding PI rows) on all five datasets
+python main.py                                  # EXP-R1 + EXP-R2 + EXP-R3 on all five datasets
+python main.py --dataset gaze                   # all three experiments, one dataset
+python main.py --experiment real_accuracy       # only the quantum-ridge row + neural baselines
+python main.py --experiment kernels             # only the classical KRR/IKRR rows
+python main.py --experiment quantum_ikrr        # only the IKRR (quantum kernel) rows
+python run_kernels.py                           # EXP-R2 standalone (same as --experiment kernels)
 ```
 
-`main.py` accepts `--dataset {household,nslkdd,gaze,no2,ise,all}`, `--max-samples` (default 1000, the paper setting), `--n-epochs` (default 100), `--seed` (default 42), and `--results-dir`. `run_kernels.py` takes no arguments and uses the same sample cap, seed, and train/test split, so its rows are directly comparable. Inputs and targets are standardised; Household Power and NSL-KDD are reduced to three principal components; Household Power and ISE use a time-ordered 80/20 split and the other three a random one.
+`main.py` accepts `--experiment {real_accuracy,kernels,quantum_ikrr,all}`, `--dataset {household,nslkdd,gaze,no2,ise,all}`, `--max-samples` (default 1000, the paper setting), `--n-epochs` (default 100), `--seed` (default 42), and `--results-dir`. `run_kernels.py` takes no arguments and uses the same sample cap, seed, and train/test split, so its rows are directly comparable. Inputs and targets are standardised; Household Power and NSL-KDD are reduced to three principal components; Household Power and ISE use a time-ordered 80/20 split and the other three a random one. The quantum rows reuse the per-dataset quantum hyperparameters of the ridge configuration, so the KRR/IKRR (quantum kernel) comparison is matched; `IterativeQKRR` performs `n_reweight=2` HHL-simulated solves with `reweight_delta=1e-3`, mirroring the classical IKRR implementation.
 
-EXP-R1 writes `expR1_accuracy_<dataset>.csv` (test RMSE, \(R^2\), and training time for the quantum-kernel configuration, PINN, and the five neural baselines); EXP-R2 writes `expR2_kernels_<dataset>.csv` (the kernel-ridge rows). Both are written to `exp/results/` by default. The completed runs backing the paper's table are included there.
+EXP-R1 writes `expR1_accuracy_<dataset>.csv` (test RMSE, \(R^2\), and training time for the quantum-ridge configuration, PINN, and the five neural baselines); EXP-R2 writes `expR2_kernels_<dataset>.csv` (the classical kernel-ridge rows); EXP-R3 writes `expR3_quantum_ikrr_<dataset>.csv` (the IKRR (quantum kernel) row). All are written to `exp/results/` by default. The completed runs backing the paper's table are included there.
 
 ## Files
 
@@ -112,11 +114,10 @@ EXP-R1 writes `expR1_accuracy_<dataset>.csv` (test RMSE, \(R^2\), and training t
 | `pde.py` | Manufactured PDEs, exact solutions, right-hand sides, and samplers |
 | `kernels.py` | RFF, RBF, and exact ZZ kernels with analytic derivative blocks |
 | `algos.py` | Algorithm classes for the PI-KRR family (ridge/reweighted, with/without physics, direct/simulated solves), the data-only KRR/IKRR variants, PINN, causal updates, and the HHL cost simulator |
-| `experiments.py` | EXP 1–6, validation-only tuning, factorial comparisons, CSV export |
+| `experiments.py` | EXP 1–6, validation-only tuning, factorial comparisons, CSV export, checkpointed resume |
 | `make_figures.py` | Paper figures from `results/*.csv` |
 | `main.py` | Command-line entry point for the PDE suite |
-| `exp/` | Real-world benchmark suite: data loaders, quantum-kernel and kernel-ridge regressors, neural baselines, and its own `main.py` / `run_kernels.py` entry points |
-
+| `exp/` | Real-world benchmark suite: data loaders, quantum-kernel and kernel-ridge regressors (including `IterativeQKRR`), neural baselines, its own `main.py` / `run_kernels.py` entry points, and the `example.ipynb` results preview |
 
 ## Usage
 
@@ -181,8 +182,9 @@ By default figures are written to `./figures/`. Set `QIKRR_FIGURE_DIR` to overri
 | `results/exp2_hyperparams.csv` | Independently calibrated shared sequential hyperparameters |
 | `results/exp3_*.csv`, `results/exp6_*.csv` | Spectral and effective-dimension results |
 | `results/exp4_*.csv`, `results/exp5_scaling.csv` | Estimation, batching, and cost-model results |
-| `exp/results/expR1_accuracy_*.csv` | Real-world RMSE, \(R^2\), and training time for the quantum-kernel configuration, PINN, and neural baselines |
-| `exp/results/expR2_kernels_*.csv` | Real-world kernel-ridge rows (KRR/IKRR and the coinciding PI rows) |
+| `exp/results/expR1_accuracy_*.csv` | Real-world RMSE, \(R^2\), and training time for the quantum-ridge configuration, PINN, and neural baselines |
+| `exp/results/expR2_kernels_*.csv` | Real-world classical kernel-ridge rows (KRR/IKRR and the coinciding PI rows) |
+| `exp/results/expR3_quantum_ikrr_*.csv` | Real-world IKRR (quantum kernel) rows (test RMSE, \(R^2\), training time) |
 | `figures/accuracy_benchmark.pdf` | Same-kernel, same-iteration (rew., sim.)/(rew., direct) accuracy ratios |
 | `figures/iteration_benchmark.pdf` | (rew., direct)/(ridge, direct) accuracy ratios with and without physics |
 | `figures/regret_curves.pdf` | Four-PDE PI-KRR (RFF, rew., sim.) cumulative-loss trajectories under all feedback modes |
@@ -198,10 +200,15 @@ The archived CSVs, the `QIKRR_RESULTS_DIR`/`QIKRR_FIGURE_DIR` environment variab
 - `IKRR (K, no phys)` → IKRR (K, rew., direct)
 - `KRR (K, no phys)` → KRR (K, ridge, direct)
 
-The real-world CSVs in `exp/results/` use their own legacy labels: `QKRR`
-is PI-KRR (quant., ridge, sim.), and `KRR`, `IKRR`, `PI-KRR`, `PI-IKRR`
-are the paper's KRR (RBF, ridge, direct), IKRR (RBF, rew., direct),
-PI-KRR (RBF, ridge, direct), and PI-IKRR (RBF, rew., direct) rows.
+The real-world CSVs in `exp/results/` use their own labels. In the EXP-R1 files, `QKRR` is the paper's **KRR (quantum kernel)** row (physics-off ridge configuration, PI-KRR (quant., ridge, sim.)). In the EXP-R2 files, `KRR`, `IKRR`, `PI-KRR`, `PI-IKRR` are the paper's KRR (RBF, ridge, direct), IKRR (RBF, rew., direct), PI-KRR (RBF, ridge, direct), and PI-IKRR (RBF, rew., direct) rows. In the EXP-R3 files, `IKRR (quantum kernel)` is the paper's reweighted quantum row (IKRR (quant., rew., sim.); physics off, two HHL-simulated solves).
+
+## Reproducibility
+
+- All randomness (data sampling, collocation, tuning validation sets, calibration streams, HHL noise) is drawn from `numpy` `RandomState` instances seeded per problem/seed, so accuracy, loss, regret, win-count, and ratio results reproduce bit-for-bit on the same machine and library versions.
+- `ensure_reproducibility` seeds numpy, Python, and **torch** (`manual_seed`, plus CUDA seeds if available). Without the torch seed, the neural baselines differ on every run; the kernel and quantum rows are unaffected. Wall-clock timings are never reproducible and are reported as environment-dependent.
+- Checkpointed resume recreates the RNG streams exactly (skipped jobs do not consume random numbers), and saves only complete problem/seed units. If an older run left the main checkpoint but not the companion curves/hyperparameter checkpoints, the code resumes with the missing pieces empty and prints a warning — after such a resume, verify completeness (`exp2_checkpoint.csv` = 1,080 rows; `exp2_curves_checkpoint.csv` = 216,000 rows) before using `exp2_cumcurves.csv`.
+- `PYTHONHASHSEED` is set inside the process for documentation only; it has no effect at runtime. It is not needed for reproducibility of these pipelines.
+- Bitwise equality across BLAS/LAPACK builds or PyTorch versions is not guaranteed; last-decimal differences may flip a knife-edge win count in principle, though all reported margins are large. The archived CSVs in `results/` and `exp/results/` are the canonical paper artifacts.
 
 ## Simulation and reporting limitations
 
@@ -211,6 +218,7 @@ PI-KRR (RBF, ridge, direct), and PI-IKRR (RBF, rew., direct) rows.
 - Iterative reweighting performs `n_reweight=2` linear solves per refit by default. Both refits and actual linear solves are reported; batching reduces refits by the batch factor while the constant reweighting multiplier remains visible.
 - Quantum gate estimates depend on conditioning and input-model assumptions. They are not wall-clock measurements and do not establish an unconditional end-to-end advantage.
 - Solver/noise claims must use the **same-kernel (rew., sim.)/(rew., direct) comparison**; iterative-regression claims must use **(rew., direct)/(ridge, direct)** with physics or **IKRR/KRR** without physics. Kernel and physics effects must not be attributed to quantum computation.
+- Hyperparameter selection (classical and quantum rows alike) is ordinary validation on held-out training data performed on non-quantum hardware; it consumes no quantum resources and is not charged to the gate model.
 - Common hyperparameters provide controlled comparisons, not globally optimised performance for any method.
 
 The PDE suite (EXP 1–6) requires no external data: all observations and collocation points are generated from the manufactured PDEs, and seeds make the runs reproducible. The real-world suite in `exp/` does require the data described above.

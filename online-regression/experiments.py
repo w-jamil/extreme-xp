@@ -323,8 +323,14 @@ def exp2_online(problem='all', T=200, seeds=(0, 1, 2, 3, 4),
     hp_checkpoint = os.path.join(RESULTS, 'exp2_hyperparams_checkpoint.csv')
     if resume and os.path.exists(checkpoint):
         rows = pd.read_csv(checkpoint).to_dict('records')
-        curve_rows = pd.read_csv(curve_checkpoint).to_dict('records')
-        hp_rows = pd.read_csv(hp_checkpoint).to_dict('records')
+        if os.path.exists(curve_checkpoint):
+            curve_rows = pd.read_csv(curve_checkpoint).to_dict('records')
+        else:
+            curve_rows = []
+            print(f"WARNING: {curve_checkpoint} not found; "
+                  f"resuming with empty curve checkpoint.")
+        hp_rows = (pd.read_csv(hp_checkpoint).to_dict('records')
+                   if os.path.exists(hp_checkpoint) else [])
     else:
         rows, curve_rows, hp_rows = [], [], []
     completed = {(r['problem'], int(r['seed'])) for r in rows}

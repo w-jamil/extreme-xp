@@ -13,9 +13,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 from algos import (
     QKRR, PINNSolver, StandardMLP, DeepMLP, ResMLP,
-    Conv1DRegressor, LSTMRegressor,
+    Conv1DRegressor, LSTMRegressor, IterativeQKRR,
 )
-
 
 # ══════════════════════════════════════════════════════════════════════
 #  REAL-WORLD DATA LOADERS
@@ -222,9 +221,15 @@ def ensure_reproducibility(seed=42):
     np.random.seed(seed)
     import random
     random.seed(seed)
-    os.environ['PYTHONHASHSEED'] = str(seed)
-    print(f"Random seed set to {seed}")
-
+    os.environ['PYTHONHASHSEED'] = str(seed)  # effective only if set before launch
+    try:
+        import torch
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+    except ImportError:
+        pass
+    print(f"Random seed set to {seed} (numpy, python, torch)")
 
 # ══════════════════════════════════════════════════════════════════════
 #  REAL-WORLD EXPERIMENTS
@@ -342,3 +347,65 @@ def exp_real_accuracy(dataset_name, output_dir, max_samples=50000, n_epochs=100,
     _save_table(rows, os.path.join(output_dir, f'expR1_accuracy_{dataset_name}.csv'))
 
     return pd.DataFrame(rows)
+
+def exp_real_quantum_ikrr(dataset_name, output_dir, max_samples=1000, seed=42):
+    """EXP-R3: IKRR with the quantum kernel (data-only, physics off).
+
+    Same loaders, splits, seed, and per-dataset quantum hyperparameters as
+    exp_real_accuracy, so the row is matched to the quantum ridge row of
+    Table II.  Writes expR3_quantum_ikrr_<dataset>.csv.
+    """
+    print(f"\n{'='*70}\nEXP-R3: Quantum IKRR — {dataset_name}\n{'='*70}")
+    ensure_reproducibility(seed)
+
+    loader_dispatch = {
+        'household': lambda: load_household_power(max_samples=max_samples, pca_components=3),
+        'nslkdd': lambda: load_nslkdd(max_samples=max_samples, pca_components=3),
+        'gaze': lambda: load_gaze(max_samples=max_samples, pca_components=None),
+        'no2': lambda: load_no2(max_samples=max_samples, pca_components=None),
+        'ise': lambda: load_ise(max_samples=max_samples, pca_components=None),
+    }
+    if dataset_name not in loader_dispatch:
+        raise ValueError(f"Unknown dataset: {dataset_name}")
+    X, y = loader_dispatch[dataset_name]()
+
+    n = len(y)
+    n_train = int(0.8 * n)
+    if dataset_name in ('household', 'ise'):
+        X_train, y_train = X[:n_train], y[:n_train]
+        X_test, y_test = X[n_train:], y[n_train:]
+    else:
+        rng = np.random.RandomState(seed)
+        perm = rng.permutation(n)
+        X, y = X[perm], y[perm]
+        X_train, y_train = X[:n_train], y[:n_train]
+        X_test, y_test = X[n_train:], y[n_train:]
+
+    # Same per-data hyperparameters as the quantum ridge row (matched).
+    hp = {k: v for k, v in _qkrr_for_dataset(dataset_name).items()
+          if k in ('n_qubits', 'length_scale', 'beta', 'lambda_reg',
+                   'hhl_eps', 'seed')}
+    hp.update(n_reweight=2, reweight_delta=1e-3)
+
+    t0 = time.time()
+    model = IterativeQKRR(**hp).fit(X_train, y_train)
+    elapsed = time.time() - t0
+
+    pred = model.predict(X_test)
+    rmse = float(np.sqrt(np.mean((pred - y_test) ** 2)))
+    r2 = float(r2_score(y_test, pred))
+
+    row = {'Method': 'IKRR (quantum kernel)', 'Dataset': dataset_name,
+           'RMSE': rmse, 'R2': r2, 'Time_sec': elapsed, **hp}
+
+    # Side-by-side with the existing quantum ridge row, for the write-up.
+    ridge_csv = os.path.join(output_dir, f'expR1_accuracy_{dataset_name}.csv')
+    if os.path.exists(ridge_csv):
+        ridge = pd.read_csv(ridge_csv)
+        ridge = ridge[ridge['Method'] == 'QKRR'].iloc[0]
+        print(f"  KRR  (quantum) RMSE={ridge['RMSE']:.4f}  R2={ridge['R2']:.4f}")
+    print(f"  IKRR (quantum) RMSE={rmse:.4f}  R2={r2:.4f}  ({elapsed:.3f}s)")
+
+    _save_table([row], os.path.join(output_dir,
+                                    f'expR3_quantum_ikrr_{dataset_name}.csv'))
+    return pd.DataFrame([row])

@@ -813,3 +813,55 @@ def compare_spectral_decay(X, n_qubits=8, length_scale=1.0):
         'deff_rbf': deff_rbf,
         'deff_quant': deff_quant,
     }
+
+# ══════════════════════════════════════════════════════════════════════
+#  ITERATIVE QKRR — QUANTUM KERNEL + FIXED-G REWEIGHTING (data-only)
+# ══════════════════════════════════════════════════════════════════════
+
+class IterativeQKRR:
+    """IKRR with the quantum (weighted-RFF) feature map.
+
+    Physics off.  Performs one isotropic ridge solve in the primal feature
+    space, then n_reweight-1 fixed-G reweighted solves with
+    G = diag(max(|w_{e-1}|, delta)), exactly the reweighting operator of the
+    paper.  Both solves go through the HHL simulator for parity with the
+    quantum ridge row of Table II.
+    """
+    def __init__(self, n_qubits=8, length_scale=1.0, beta=0.1, lambda_reg=1e-4,
+                 n_reweight=2, reweight_delta=1e-3, hhl_eps=0.01, seed=42,
+                 track_complexity=False):
+        self.n_qubits = n_qubits
+        self.length_scale = length_scale
+        self.beta = beta
+        self.lambda_reg = lambda_reg
+        self.n_reweight = int(n_reweight)
+        self.reweight_delta = float(reweight_delta)
+        self.hhl = HHLSimulator(eps=hhl_eps, track_complexity=track_complexity)
+        self.seed = seed
+        self.coef = None
+
+    def fit(self, X, y):
+        X = np.asarray(X)
+        y = np.asarray(y)
+        Phi = _quantum_feature_map(X, self.n_qubits, self.length_scale,
+                                   self.beta, self.seed)
+        A = Phi.T @ Phi                      # D x D
+        b = Phi.T @ y
+        D = A.shape[0]
+        eye = np.eye(D)
+        # Pass 1: isotropic ridge (KRR with the quantum kernel).
+        w, _ = self.hhl.solve(A + self.lambda_reg * eye, b)
+        # Passes 2..n_reweight: fixed-G reweighted solves.
+        for _ in range(self.n_reweight - 1):
+            g = np.maximum(np.abs(w), self.reweight_delta)
+            A_g = A + self.lambda_reg * np.diag(1.0 / g)
+            w, _ = self.hhl.solve(A_g, b)
+        self.coef = w
+        return self
+
+    def predict(self, X):
+        if self.coef is None:
+            return np.zeros(len(X))
+        Phi = _quantum_feature_map(np.asarray(X), self.n_qubits,
+                                   self.length_scale, self.beta, self.seed)
+        return Phi @ self.coef
